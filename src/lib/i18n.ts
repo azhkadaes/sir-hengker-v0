@@ -69,7 +69,7 @@ const dict: Record<Lang, Dict> = {
     "landing.win.sham": "Shams win when non-Peasants equal or outnumber remaining Peasants.",
     "landing.win.hengker": "Sir Hengker wins if voted out and correctly guesses the Peasant word.",
     "landing.contact": "CONTACT DEVELOPER",
-    "landing.contact.hint": "Messages are emailed to the developer.",
+    "landing.contact.hint": "Messages are sent to the developer.",
     "contact.name": "NAME",
     "contact.message": "MESSAGE",
     "contact.submit": "> SEND MESSAGE_",
@@ -160,7 +160,7 @@ const dict: Record<Lang, Dict> = {
     "landing.win.hengker":
       "Sir Hengker menang bila tereliminasi lalu menebak kata Peasant dengan benar.",
     "landing.contact": "HUBUNGI DEVELOPER",
-    "landing.contact.hint": "Pesan dikirim ke developer lewat email.",
+    "landing.contact.hint": "Pesan dikirim ke developer.",
     "contact.name": "NAMA",
     "contact.message": "PESAN",
     "contact.submit": "> KIRIM PESAN_",
