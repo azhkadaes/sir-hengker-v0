@@ -1,25 +1,58 @@
 import { useState } from "react";
 import { z } from "zod";
+import { createServerFn } from "@tanstack/react-start";
 import { TerminalButton, TerminalInput, TerminalTextarea, Prompt } from "./terminal";
 import { useLang } from "@/lib/i18n";
 
-const STORAGE_KEY = "hengker.messages";
+const contactSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  message: z.string().trim().min(1).max(1000),
+});
 
-type StoredMessage = { id: string; name: string; message: string; createdAt: string };
+const sendContactMessage = createServerFn({ method: "POST" })
+  .validator((input: ContactInput) => contactSchema.parse(input))
+  .handler(async ({ data }) => {
+    const apiKey = process.env.RESEND_API_KEY;
+    const toEmail = process.env.CONTACT_TO_EMAIL;
+    const fromEmail = process.env.CONTACT_FROM_EMAIL;
+
+    if (!apiKey || !toEmail || !fromEmail) {
+      throw new Error("Contact email env vars are missing");
+    }
+
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: fromEmail,
+        to: [toEmail],
+        subject: `Sir Hengker contact from ${data.name}`,
+        text: `Name: ${data.name}\n\nMessage:\n${data.message}`,
+      }),
+    });
+
+    if (!response.ok) {
+      throw new Error(await response.text());
+    }
+
+    return { ok: true as const };
+  });
+
+type ContactInput = z.infer<typeof contactSchema>;
 
 export function ContactForm() {
   const { t } = useLang();
   const [name, setName] = useState("");
   const [message, setMessage] = useState("");
   const [errors, setErrors] = useState<{ name?: string; message?: string }>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
   const schema = z.object({
-    name: z
-      .string()
-      .trim()
-      .min(1, t("contact.error.name"))
-      .max(80, t("contact.error.name.long")),
+    name: z.string().trim().min(1, t("contact.error.name")).max(80, t("contact.error.name.long")),
     message: z
       .string()
       .trim()
@@ -27,9 +60,10 @@ export function ContactForm() {
       .max(1000, t("contact.error.message.long")),
   });
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSuccess(null);
+    setSubmitError(null);
     const result = schema.safeParse({ name, message });
     if (!result.success) {
       const fieldErrors: { name?: string; message?: string } = {};
@@ -42,25 +76,14 @@ export function ContactForm() {
     }
     setErrors({});
 
-    const entry: StoredMessage = {
-      id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      name: result.data.name,
-      message: result.data.message,
-      createdAt: new Date().toISOString(),
-    };
-
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      const list: StoredMessage[] = raw ? JSON.parse(raw) : [];
-      list.push(entry);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+      await sendContactMessage({ data: result.data });
+      setSuccess(result.data.name);
+      setName("");
+      setMessage("");
     } catch {
-      // storage unavailable — swallow silently
+      setSubmitError(t("contact.error.send"));
     }
-
-    setSuccess(result.data.name);
-    setName("");
-    setMessage("");
   };
 
   return (
@@ -84,6 +107,7 @@ export function ContactForm() {
         placeholder="..."
       />
       <p className="text-xs text-muted-foreground">&gt; {t("landing.contact.hint")}</p>
+      {submitError && <Prompt tone="danger">ERROR: {submitError}</Prompt>}
       <TerminalButton type="submit" variant="primary">
         {t("contact.submit")}
       </TerminalButton>

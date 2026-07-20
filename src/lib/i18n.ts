@@ -1,10 +1,52 @@
-import { useEffect, useState, useCallback } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 
 export type Lang = "en" | "id";
 
 const STORAGE_KEY = "hengker.lang";
+const LANG_CHANGE_EVENT = "hengker.lang-change";
 
 type Dict = Record<string, string>;
+
+let currentLang: Lang = "en";
+
+if (typeof window !== "undefined") {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (stored === "en" || stored === "id") currentLang = stored;
+  } catch {}
+}
+
+const listeners = new Set<() => void>();
+
+function notifyLangChange() {
+  for (const listener of listeners) listener();
+}
+
+function setStoredLang(next: Lang) {
+  currentLang = next;
+  try {
+    localStorage.setItem(STORAGE_KEY, next);
+  } catch {}
+  notifyLangChange();
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(LANG_CHANGE_EVENT));
+  }
+}
+
+function subscribeLangChange(listener: () => void) {
+  listeners.add(listener);
+  if (typeof window !== "undefined") {
+    window.addEventListener(LANG_CHANGE_EVENT, listener);
+    window.addEventListener("storage", listener);
+  }
+  return () => {
+    listeners.delete(listener);
+    if (typeof window !== "undefined") {
+      window.removeEventListener(LANG_CHANGE_EVENT, listener);
+      window.removeEventListener("storage", listener);
+    }
+  };
+}
 
 const dict: Record<Lang, Dict> = {
   en: {
@@ -15,7 +57,8 @@ const dict: Record<Lang, Dict> = {
     "landing.howto.p1":
       "Sir Hengker is a pass-and-play party game of hidden roles. One phone travels around the group.",
     "landing.roles": "ROLES",
-    "landing.role.peasant": "PEASANT — the majority. You share a secret word with the other Peasants.",
+    "landing.role.peasant":
+      "PEASANT — the majority. You share a secret word with the other Peasants.",
     "landing.role.sham": "SHAM — you receive a related but different word. Blend in.",
     "landing.role.hengker": "SIR HENGKER — no word at all. Bluff purely from what you hear.",
     "landing.flow": "FLOW",
@@ -26,11 +69,12 @@ const dict: Record<Lang, Dict> = {
     "landing.win.sham": "Shams win when non-Peasants equal or outnumber remaining Peasants.",
     "landing.win.hengker": "Sir Hengker wins if voted out and correctly guesses the Peasant word.",
     "landing.contact": "CONTACT DEVELOPER",
-    "landing.contact.hint": "Messages are logged locally on this device.",
+    "landing.contact.hint": "Messages are emailed to the developer.",
     "contact.name": "NAME",
     "contact.message": "MESSAGE",
     "contact.submit": "> SEND MESSAGE_",
-    "contact.success": "MESSAGE LOGGED. THANK YOU",
+    "contact.success": "MESSAGE SENT. THANK YOU",
+    "contact.error.send": "FAILED TO SEND MESSAGE",
     "contact.error.name": "NAME REQUIRED",
     "contact.error.name.long": "NAME TOO LONG (MAX 80)",
     "contact.error.message": "MESSAGE REQUIRED",
@@ -43,6 +87,7 @@ const dict: Record<Lang, Dict> = {
     "setup.playerPlaceholder": "PLAYER NAME",
     "setup.shams": "SHAMS",
     "setup.hengker": "INCLUDE SIR HENGKER",
+    "setup.revealRoles": "REVEAL ROLES AT START",
     "setup.start": "> START GAME_",
     "setup.remove": "REMOVE",
     "setup.back": "< BACK",
@@ -112,13 +157,15 @@ const dict: Record<Lang, Dict> = {
     "landing.win": "SYARAT MENANG",
     "landing.win.peasant": "Peasant menang bila semua Sham & Sir Hengker tereliminasi.",
     "landing.win.sham": "Sham menang bila non-Peasant sama/lebih banyak dari Peasant tersisa.",
-    "landing.win.hengker": "Sir Hengker menang bila tereliminasi lalu menebak kata Peasant dengan benar.",
+    "landing.win.hengker":
+      "Sir Hengker menang bila tereliminasi lalu menebak kata Peasant dengan benar.",
     "landing.contact": "HUBUNGI DEVELOPER",
-    "landing.contact.hint": "Pesan disimpan lokal di perangkat ini.",
+    "landing.contact.hint": "Pesan dikirim ke developer lewat email.",
     "contact.name": "NAMA",
     "contact.message": "PESAN",
     "contact.submit": "> KIRIM PESAN_",
-    "contact.success": "PESAN TERCATAT. TERIMA KASIH",
+    "contact.success": "PESAN TERKIRIM. TERIMA KASIH",
+    "contact.error.send": "GAGAL MENGIRIM PESAN",
     "contact.error.name": "NAMA WAJIB DIISI",
     "contact.error.name.long": "NAMA TERLALU PANJANG (MAX 80)",
     "contact.error.message": "PESAN WAJIB DIISI",
@@ -131,6 +178,7 @@ const dict: Record<Lang, Dict> = {
     "setup.playerPlaceholder": "NAMA PEMAIN",
     "setup.shams": "JUMLAH SHAM",
     "setup.hengker": "SERTAKAN SIR HENGKER",
+    "setup.revealRoles": "TAMPILKAN PERAN DI AWAL",
     "setup.start": "> MULAI_",
     "setup.remove": "HAPUS",
     "setup.back": "< KEMBALI",
@@ -186,26 +234,17 @@ const dict: Record<Lang, Dict> = {
 };
 
 export function useLang() {
-  const [lang, setLangState] = useState<Lang>("en");
-
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored === "en" || stored === "id") setLangState(stored);
-    } catch {}
-  }, []);
+  const lang = useSyncExternalStore(
+    subscribeLangChange,
+    () => currentLang,
+    () => currentLang,
+  );
 
   const setLang = useCallback((next: Lang) => {
-    setLangState(next);
-    try {
-      localStorage.setItem(STORAGE_KEY, next);
-    } catch {}
+    setStoredLang(next);
   }, []);
 
-  const t = useCallback(
-    (key: string) => dict[lang][key] ?? dict.en[key] ?? key,
-    [lang],
-  );
+  const t = useCallback((key: string) => dict[lang][key] ?? dict.en[key] ?? key, [lang]);
 
   return { lang, setLang, t };
 }

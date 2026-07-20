@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useReducer, useState } from "react";
+import { useReducer, useState } from "react";
 import { TerminalFrame, Prompt, TerminalButton, TerminalInput } from "@/components/terminal";
 import { useLang, type Lang } from "@/lib/i18n";
 import {
@@ -26,14 +26,15 @@ export const Route = createFileRoute("/play")({
 
 /* --------------------------- State Machine --------------------------- */
 
-type Phase = "setup" | "pass" | "reveal" | "describe" | "vote" | "eliminated" | "hengker-guess" | "results";
+type Phase =
+  "setup" | "pass" | "reveal" | "describe" | "vote" | "eliminated" | "hengker-guess" | "results";
 
 type GameState = {
   phase: Phase;
-  lang: Lang;
   players: Player[];
   pair: WordPair | null;
   lastPairId?: string;
+  revealRoles: boolean;
   revealIndex: number; // which player is currently seeing card
   describeOrder: Player[];
   describeTurn: number;
@@ -42,7 +43,7 @@ type GameState = {
 };
 
 type Action =
-  | { type: "START"; players: Player[]; pair: WordPair }
+  | { type: "START"; players: Player[]; pair: WordPair; revealRoles: boolean }
   | { type: "READY_TO_REVEAL" }
   | { type: "NEXT_PLAYER" }
   | { type: "BEGIN_DESCRIBE"; order: Player[] }
@@ -63,6 +64,7 @@ function reducer(state: GameState, action: Action): GameState {
         players: action.players,
         pair: action.pair,
         lastPairId: action.pair.id,
+        revealRoles: action.revealRoles,
         revealIndex: 0,
       };
     case "READY_TO_REVEAL":
@@ -103,6 +105,7 @@ function reducer(state: GameState, action: Action): GameState {
         players: action.players,
         pair: action.pair,
         lastPairId: action.pair.id,
+        revealRoles: state.revealRoles,
         revealIndex: 0,
         describeOrder: [],
         describeTurn: 0,
@@ -116,12 +119,12 @@ function reducer(state: GameState, action: Action): GameState {
   }
 }
 
-function initialState(lang: Lang): GameState {
+function initialState(): GameState {
   return {
     phase: "setup",
-    lang,
     players: [],
     pair: null,
+    revealRoles: false,
     revealIndex: 0,
     describeOrder: [],
     describeTurn: 0,
@@ -131,94 +134,98 @@ function initialState(lang: Lang): GameState {
 /* --------------------------- Page --------------------------- */
 
 function PlayPage() {
-  const { lang } = useLang();
-  const [state, dispatch] = useReducer(reducer, lang, initialState);
-
-  // Keep reducer lang in sync (mostly cosmetic — dictionary is read via t())
-  useEffect(() => {
-    // no-op; language reads live off useLang everywhere in child screens
-  }, [lang]);
+  const [state, dispatch] = useReducer(reducer, undefined, initialState);
 
   return (
-    <main className="min-h-screen bg-background pb-16 font-mono text-foreground">
-      <TerminalFrame title={`sir-hengker@play — ${state.phase}`}>
-        {state.phase === "setup" && <SetupScreen onStart={(players, pair) => dispatch({ type: "START", players, pair })} lastPairId={state.lastPairId} />}
-        {state.phase === "pass" && (
-          <PassScreen
-            player={state.players[state.revealIndex]}
-            onReady={() => dispatch({ type: "READY_TO_REVEAL" })}
-          />
-        )}
-        {state.phase === "reveal" && state.pair && (
-          <RevealScreen
-            player={state.players[state.revealIndex]}
-            pair={state.pair}
-            onDone={() => dispatch({ type: "NEXT_PLAYER" })}
-          />
-        )}
-        {state.phase === "describe" && (
-          <DescribeScreen
-            order={state.describeOrder}
-            turn={state.describeTurn}
-            onNext={() => dispatch({ type: "NEXT_DESCRIBE" })}
-            onVote={() => dispatch({ type: "GO_VOTE" })}
-          />
-        )}
-        {state.phase === "vote" && (
-          <VoteScreen
-            players={state.players}
-            onEliminate={(id) => dispatch({ type: "ELIMINATE", playerId: id })}
-          />
-        )}
-        {state.phase === "eliminated" && state.lastEliminated && (
-          <EliminatedScreen
-            victim={state.lastEliminated}
-            onContinue={() => {
-              const players = state.players;
-              const victim = state.lastEliminated!;
-              // Sir Hengker eliminated -> guess phase
-              if (victim.role === "hengker") {
-                dispatch({ type: "AFTER_ELIMINATION", winner: null, nextPhase: "hengker-guess" });
-                return;
+    <main className="min-h-svh bg-background px-3 py-6 font-mono text-foreground sm:px-6 sm:py-8">
+      <div className="flex min-h-[calc(100svh-3rem)] items-center sm:min-h-[calc(100svh-4rem)]">
+        <TerminalFrame title={`sir-hengker@play — ${state.phase}`}>
+          {state.phase === "setup" && (
+            <SetupScreen
+              onStart={(players, pair, revealRoles) =>
+                dispatch({ type: "START", players, pair, revealRoles })
               }
-              const win = checkWin(players);
-              if (win.kind === "peasants") {
-                dispatch({ type: "AFTER_ELIMINATION", winner: "peasants", nextPhase: "results" });
-              } else if (win.kind === "shams") {
-                dispatch({ type: "AFTER_ELIMINATION", winner: "shams", nextPhase: "results" });
-              } else {
-                // Continue: re-describe with remaining players
-                const order = describeOrder(players);
-                dispatch({ type: "BEGIN_DESCRIBE", order });
-              }
-            }}
-          />
-        )}
-        {state.phase === "hengker-guess" && state.pair && (
-          <HengkerGuessScreen
-            pair={state.pair}
-            onResult={(correct) => dispatch({ type: "HENGKER_GUESS_RESULT", correct })}
-          />
-        )}
-        {state.phase === "results" && state.pair && (
-          <ResultsScreen
-            players={state.players}
-            pair={state.pair}
-            winner={state.winner ?? null}
-            onPlayAgain={() => {
-              const fresh = state.players.map((p) => ({ ...p, eliminated: false }));
-              // reshuffle roles among same names
-              const names = fresh.map((p) => p.name);
-              const shamCount = fresh.filter((p) => p.role === "sham").length;
-              const includeHengker = fresh.some((p) => p.role === "hengker");
-              const newPlayers = assignRoles(names, shamCount, includeHengker);
-              const pair = pickRandomPair(state.lastPairId);
-              dispatch({ type: "REPLAY", pair, players: newPlayers });
-            }}
-            onNewGame={() => dispatch({ type: "RESET" })}
-          />
-        )}
-      </TerminalFrame>
+              lastPairId={state.lastPairId}
+            />
+          )}
+          {state.phase === "pass" && (
+            <PassScreen
+              player={state.players[state.revealIndex]}
+              onReady={() => dispatch({ type: "READY_TO_REVEAL" })}
+            />
+          )}
+          {state.phase === "reveal" && state.pair && (
+            <RevealScreen
+              player={state.players[state.revealIndex]}
+              pair={state.pair}
+              revealRoles={state.revealRoles}
+              onDone={() => dispatch({ type: "NEXT_PLAYER" })}
+            />
+          )}
+          {state.phase === "describe" && (
+            <DescribeScreen
+              order={state.describeOrder}
+              turn={state.describeTurn}
+              onNext={() => dispatch({ type: "NEXT_DESCRIBE" })}
+              onVote={() => dispatch({ type: "GO_VOTE" })}
+            />
+          )}
+          {state.phase === "vote" && (
+            <VoteScreen
+              players={state.players}
+              onEliminate={(id) => dispatch({ type: "ELIMINATE", playerId: id })}
+            />
+          )}
+          {state.phase === "eliminated" && state.lastEliminated && (
+            <EliminatedScreen
+              victim={state.lastEliminated}
+              onContinue={() => {
+                const players = state.players;
+                const victim = state.lastEliminated!;
+                // Sir Hengker eliminated -> guess phase
+                if (victim.role === "hengker") {
+                  dispatch({ type: "AFTER_ELIMINATION", winner: null, nextPhase: "hengker-guess" });
+                  return;
+                }
+                const win = checkWin(players);
+                if (win.kind === "peasants") {
+                  dispatch({ type: "AFTER_ELIMINATION", winner: "peasants", nextPhase: "results" });
+                } else if (win.kind === "shams") {
+                  dispatch({ type: "AFTER_ELIMINATION", winner: "shams", nextPhase: "results" });
+                } else {
+                  // Continue: re-describe with remaining players
+                  const order = describeOrder(players);
+                  dispatch({ type: "BEGIN_DESCRIBE", order });
+                }
+              }}
+            />
+          )}
+          {state.phase === "hengker-guess" && state.pair && (
+            <HengkerGuessScreen
+              pair={state.pair}
+              onResult={(correct) => dispatch({ type: "HENGKER_GUESS_RESULT", correct })}
+            />
+          )}
+          {state.phase === "results" && state.pair && (
+            <ResultsScreen
+              players={state.players}
+              pair={state.pair}
+              winner={state.winner ?? null}
+              onPlayAgain={() => {
+                const fresh = state.players.map((p) => ({ ...p, eliminated: false }));
+                // reshuffle roles among same names
+                const names = fresh.map((p) => p.name);
+                const shamCount = fresh.filter((p) => p.role === "sham").length;
+                const includeHengker = fresh.some((p) => p.role === "hengker");
+                const newPlayers = assignRoles(names, shamCount, includeHengker);
+                const pair = pickRandomPair(state.lastPairId);
+                dispatch({ type: "REPLAY", pair, players: newPlayers });
+              }}
+              onNewGame={() => dispatch({ type: "RESET" })}
+            />
+          )}
+        </TerminalFrame>
+      </div>
     </main>
   );
 }
@@ -254,12 +261,13 @@ function SetupScreen({
   onStart,
   lastPairId,
 }: {
-  onStart: (players: Player[], pair: WordPair) => void;
+  onStart: (players: Player[], pair: WordPair, revealRoles: boolean) => void;
   lastPairId?: string;
 }) {
   const { t } = useLang();
   const [names, setNames] = useState<string[]>(["", "", ""]);
   const [includeHengker, setIncludeHengker] = useState(true);
+  const [revealRoles, setRevealRoles] = useState(false);
   const [shamCount, setShamCount] = useState(1);
   const [error, setError] = useState<string | null>(null);
 
@@ -283,7 +291,7 @@ function SetupScreen({
     }
     const players = assignRoles(trimmed, effectiveShams, includeHengker);
     const pair = pickRandomPair(lastPairId);
-    onStart(players, pair);
+    onStart(players, pair, revealRoles);
   };
 
   return (
@@ -376,6 +384,27 @@ function SetupScreen({
             </TerminalButton>
           </div>
         </div>
+        <div className="flex flex-col gap-2 sm:col-span-2">
+          <label className="text-xs uppercase text-muted-foreground">
+            &gt; {t("setup.revealRoles")}
+          </label>
+          <div className="flex items-center gap-2">
+            <TerminalButton
+              type="button"
+              variant={revealRoles ? "accent" : "ghost"}
+              onClick={() => setRevealRoles(true)}
+            >
+              {t("common.yes")}
+            </TerminalButton>
+            <TerminalButton
+              type="button"
+              variant={!revealRoles ? "accent" : "ghost"}
+              onClick={() => setRevealRoles(false)}
+            >
+              {t("common.no")}
+            </TerminalButton>
+          </div>
+        </div>
       </section>
 
       {error && <Prompt tone="danger">ERROR: {error}</Prompt>}
@@ -396,7 +425,7 @@ function PassScreen({ player, onReady }: { player: Player; onReady: () => void }
       <Prompt tone="dim" className="justify-center">
         {t("reveal.passTo")}
       </Prompt>
-      <h2 className="break-words text-4xl font-bold text-accent sm:text-5xl">
+      <h2 className="wrap-break-word text-4xl font-bold text-accent sm:text-5xl">
         {player.name.toUpperCase()}
         <span className="caret-blink" aria-hidden />
       </h2>
@@ -410,31 +439,16 @@ function PassScreen({ player, onReady }: { player: Player; onReady: () => void }
 function RevealScreen({
   player,
   pair,
+  revealRoles,
   onDone,
 }: {
   player: Player;
   pair: WordPair;
+  revealRoles: boolean;
   onDone: () => void;
 }) {
   const { t, lang } = useLang();
   const [revealed, setRevealed] = useState(false);
-  const [countdown, setCountdown] = useState(5);
-
-  useEffect(() => {
-    if (!revealed) return;
-    setCountdown(5);
-    const iv = setInterval(() => {
-      setCountdown((c) => {
-        if (c <= 1) {
-          clearInterval(iv);
-          setRevealed(false);
-          return 0;
-        }
-        return c - 1;
-      });
-    }, 1000);
-    return () => clearInterval(iv);
-  }, [revealed]);
 
   const roleLabel: Record<Role, string> = {
     peasant: t("role.peasant"),
@@ -457,36 +471,37 @@ function RevealScreen({
         <button
           type="button"
           onClick={() => setRevealed(true)}
-          className="mt-4 flex min-h-64 w-full max-w-md flex-col items-center justify-center rounded border-2 border-dashed border-primary/60 bg-secondary/30 p-6 transition-colors hover:border-primary hover:bg-secondary/50"
+          className="mt-4 flex min-h-64 w-full max-w-md flex-col items-center justify-center rounded border-2 border-dashed border-primary/60 bg-secondary/30 p-6 transition-colors hover:border-primary hover:bg-secondary/50 motion-reduce:transition-none"
         >
-          <span className="text-xl uppercase text-primary caret-blink">
-            {t("reveal.tap")}
-          </span>
+          <span className="text-xl uppercase text-primary caret-blink">{t("reveal.tap")}</span>
         </button>
       ) : (
         <div className="flex min-h-64 w-full max-w-md flex-col items-center justify-center gap-4 rounded border-2 border-primary bg-secondary/40 p-6">
-          <div>
-            <p className="text-xs uppercase text-muted-foreground">&gt; {t("reveal.role")}</p>
-            <p className={
-              "mt-1 text-2xl font-bold " +
-              (player.role === "hengker"
-                ? "text-destructive"
-                : player.role === "sham"
-                ? "text-accent"
-                : "text-primary")
-            }>
-              {roleLabel[player.role]}
-            </p>
-          </div>
+          {(revealRoles || player.role === "hengker") && (
+            <div>
+              <p className="text-xs uppercase text-muted-foreground">&gt; {t("reveal.role")}</p>
+              <p
+                className={
+                  "mt-1 text-2xl font-bold " +
+                  (player.role === "hengker"
+                    ? "text-destructive"
+                    : player.role === "sham"
+                      ? "text-accent"
+                      : "text-primary")
+                }
+              >
+                {roleLabel[player.role]}
+              </p>
+            </div>
+          )}
           <div className="w-full border-t border-border/60 pt-4">
             <p className="text-xs uppercase text-muted-foreground">&gt; {t("reveal.word")}</p>
-            <p className="mt-1 break-words text-3xl font-bold text-foreground">
-              {word ?? <span className="text-muted-foreground text-base italic">{t("reveal.noWord")}</span>}
+            <p className="mt-1 wrap-break-word text-3xl font-bold text-foreground">
+              {word ?? (
+                <span className="text-muted-foreground text-base italic">{t("reveal.noWord")}</span>
+              )}
             </p>
           </div>
-          <p className="text-xs text-muted-foreground">
-            &gt; {t("reveal.hiding")} {countdown}s
-          </p>
         </div>
       )}
 
@@ -517,9 +532,7 @@ function DescribeScreen({
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h2 className="text-2xl font-bold text-primary sm:text-3xl">
-          &gt; {t("describe.title")}
-        </h2>
+        <h2 className="text-2xl font-bold text-primary sm:text-3xl">&gt; {t("describe.title")}</h2>
         <p className="mt-2 text-sm text-muted-foreground">{t("describe.hint")}</p>
       </div>
 
@@ -535,8 +548,8 @@ function DescribeScreen({
                 (isCurrent
                   ? "border-primary bg-secondary/40 text-primary"
                   : isDone
-                  ? "border-border/40 text-muted-foreground line-through"
-                  : "border-border/60 text-foreground")
+                    ? "border-border/40 text-muted-foreground line-through"
+                    : "border-border/60 text-foreground")
               }
             >
               <span className="shrink-0 text-xs uppercase">{String(i + 1).padStart(2, "0")}</span>
@@ -591,13 +604,7 @@ function VoteScreen({
   );
 }
 
-function EliminatedScreen({
-  victim,
-  onContinue,
-}: {
-  victim: Player;
-  onContinue: () => void;
-}) {
+function EliminatedScreen({ victim, onContinue }: { victim: Player; onContinue: () => void }) {
   const { t } = useLang();
   const roleLabel: Record<Role, string> = {
     peasant: t("role.peasant"),
@@ -609,7 +616,7 @@ function EliminatedScreen({
       <Prompt tone="danger" className="justify-center">
         {t("vote.eliminated")}
       </Prompt>
-      <h2 className="break-words text-4xl font-bold text-destructive">
+      <h2 className="wrap-break-word text-4xl font-bold text-destructive">
         {victim.name.toUpperCase()}
       </h2>
       <p className="text-lg text-muted-foreground">
@@ -619,8 +626,8 @@ function EliminatedScreen({
             victim.role === "hengker"
               ? "text-destructive font-bold"
               : victim.role === "sham"
-              ? "text-accent font-bold"
-              : "text-primary font-bold"
+                ? "text-accent font-bold"
+                : "text-primary font-bold"
           }
         >
           {roleLabel[victim.role]}
@@ -699,13 +706,17 @@ function ResultsScreen({
     winner === "peasants"
       ? t("results.peasants")
       : winner === "shams"
-      ? t("results.shams")
-      : winner === "hengker"
-      ? t("results.hengker")
-      : "";
+        ? t("results.shams")
+        : winner === "hengker"
+          ? t("results.hengker")
+          : "";
 
   const winnerTone =
-    winner === "peasants" ? "text-primary" : winner === "shams" ? "text-accent" : "text-destructive";
+    winner === "peasants"
+      ? "text-primary"
+      : winner === "shams"
+        ? "text-accent"
+        : "text-destructive";
 
   return (
     <div className="flex flex-col gap-6">
@@ -749,8 +760,8 @@ function ResultsScreen({
                   (p.role === "hengker"
                     ? "text-destructive"
                     : p.role === "sham"
-                    ? "text-accent"
-                    : "text-primary")
+                      ? "text-accent"
+                      : "text-primary")
                 }
               >
                 {roleLabel[p.role]}
