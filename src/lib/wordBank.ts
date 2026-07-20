@@ -98,6 +98,22 @@ export const wordBank: Category[] = [
       { id: "mov-10", peasant: { en: "The Matrix", id: "The Matrix" }, sham: { en: "Inception", id: "Inception" } },
     ],
   },
+  {
+    id: "indonesia",
+    name: { en: "Indonesian", id: "Bahasa Indonesia" },
+    pairs: [
+      { id: "id-01", peasant: { en: "Book", id: "Buku" }, sham: { en: "Evidence", id: "Bukti" } },
+      { id: "id-02", peasant: { en: "Key", id: "Kunci" }, sham: { en: "Cat", id: "Kucing" } },
+      { id: "id-03", peasant: { en: "Toast", id: "Roti" }, sham: { en: "Rocket", id: "Roket" } },
+      { id: "id-04", peasant: { en: "Ship", id: "Kapal" }, sham: { en: "Cable", id: "Kabel" } },
+      { id: "id-05", peasant: { en: "Rice", id: "Beras" }, sham: { en: "Big", id: "Besar" } },
+      { id: "id-06", peasant: { en: "Tofu", id: "Tahu" }, sham: { en: "Hold", id: "Tahan" } },
+      { id: "id-07", peasant: { en: "Board", id: "Papan" }, sham: { en: "Hot", id: "Panas" } },
+      { id: "id-08", peasant: { en: "Market", id: "Pasar" }, sham: { en: "Market price", id: "Pasaran" } },
+      { id: "id-09", peasant: { en: "Mail", id: "Surat" }, sham: { en: "Letter", id: "Serat" } },
+      { id: "id-10", peasant: { en: "Paper", id: "Kertas" }, sham: { en: "Train", id: "Kereta" } },
+    ],
+  },
 ];
 
 export function pickRandomPair(excludeId?: string): WordPair {
