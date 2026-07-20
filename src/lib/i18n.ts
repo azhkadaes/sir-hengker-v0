@@ -63,7 +63,7 @@ const dict: Record<Lang, Dict> = {
     "landing.role.hengker": "SIR HENGKER — no word at all. Bluff purely from what you hear.",
     "landing.flow": "FLOW",
     "landing.flow.p1":
-      "1. Each player privately reads their word. 2. Describe your word out loud without saying it. 3. Vote out the suspect. 4. Repeat until a team wins.",
+      "1. Each player privately reads their word.\n2. Describe your word out loud without saying it.\n3. Vote out the suspect.\n4. Repeat until a team wins.",
     "landing.win": "WIN CONDITIONS",
     "landing.win.peasant": "Peasants win when all Shams and Sir Hengker are eliminated.",
     "landing.win.sham": "Shams win when non-Peasants equal or outnumber remaining Peasants.",
@@ -153,7 +153,7 @@ const dict: Record<Lang, Dict> = {
     "landing.role.hengker": "SIR HENGKER — tanpa kata. Bluffing murni dari yang kamu dengar.",
     "landing.flow": "ALUR",
     "landing.flow.p1":
-      "1. Tiap pemain membaca katanya diam-diam. 2. Deskripsikan kata tanpa menyebut kata. 3. Voting eliminasi. 4. Ulang sampai satu tim menang.",
+      "1. Tiap pemain membaca katanya diam-diam.\n2. Deskripsikan kata tanpa menyebut kata.\n3. Voting eliminasi.\n4. Ulang sampai satu tim menang.",
     "landing.win": "SYARAT MENANG",
     "landing.win.peasant": "Peasant menang bila semua Sham & Sir Hengker tereliminasi.",
     "landing.win.sham": "Sham menang bila non-Peasant sama/lebih banyak dari Peasant tersisa.",

@@ -103,7 +103,9 @@ function Landing() {
                 <h3 className="mt-6 text-sm font-bold uppercase text-primary">
                   {t("landing.flow")}
                 </h3>
-                <p className="mt-2 text-sm text-foreground/90">{t("landing.flow.p1")}</p>
+                <p className="mt-2 whitespace-pre-line text-sm leading-6 text-foreground/90">
+                  {t("landing.flow.p1")}
+                </p>
 
                 <h3 className="mt-6 text-sm font-bold uppercase text-primary">
                   {t("landing.win")}
