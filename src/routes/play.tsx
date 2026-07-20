@@ -1,5 +1,5 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useReducer, useState } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useReducer, useState } from "react";
 import { TerminalFrame, Prompt, TerminalButton, TerminalInput } from "@/components/terminal";
 import { useLang, type Lang } from "@/lib/i18n";
 import {
